@@ -1,0 +1,78 @@
+name: Sync Excel Calendar
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.run_sync.outputs.changed }}
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Install rclone & download Latest Excel
+        env:
+          RCLONE_CONF: ${{ secrets.RCLONE_CONF }}
+        run: |
+          curl -fsSL https://rclone.org/install.sh | sudo bash
+          mkdir -p ~/.config/rclone
+          printf '%s\n' "$RCLONE_CONF" > ~/.config/rclone/rclone.conf
+          rclone copyto "onedrive:excel/最新.xlsm" /tmp/latest.xlsm
+
+      - name: Run cloud sync
+        id: run_sync
+        env:
+          EXCEL_LOCAL_PATH: /tmp/latest.xlsm
+          EXCEL_PASSWORD: ${{ secrets.EXCEL_PASSWORD }}
+          WEB_PASSWORD: ${{ secrets.WEB_PASSWORD }}
+          ICLOUD_USER: ${{ secrets.ICLOUD_USER }}
+          ICLOUD_PASS: ${{ secrets.ICLOUD_PASS }}
+          FORCE_SYNC: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
+        run: python3 cloud_sync.py
+
+      - name: Upload Pages artifact
+        if: steps.run_sync.outputs.changed == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - name: Save sync state
+        if: steps.run_sync.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add sync_state.json
+          git diff --cached --quiet || (git commit -m "chore: update sync state" && git push)
+
+  deploy:
+    needs: sync
+    if: needs.sync.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
