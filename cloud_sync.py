@@ -12,8 +12,28 @@ FORCE_SYNC     = os.environ.get("FORCE_SYNC", "0") == "1"
 
 START_DATE, END_DATE   = "2025-01-01", "2027-12-31"
 APPLE_START, APPLE_END = "2026-01-01", "2027-12-31"
-CAL_WORK, CAL_OFF, CAL_AMY, CAL_ACT = "更表-返工", "更表-放假", "Amy更表", "活動"
+CAL_ACT = "活動"
 STATE_FILE, DIST_DIR = "sync_state.json", "dist"
+
+CAL_COLORS = {
+    "我-N更":      "#00B0F0FF",
+    "我-D更":      "#BF9000FF",
+    "我-TR":       "#E5C100FF",
+    "我-AL/CL/GH": "#ED7D31FF",
+    "我-R假":      "#FF0000FF",
+    "我-SL":       "#FFFF00FF",
+    "我-TYP":      "#DB79DDFF",
+    "我-其他更":    "#808080FF",
+    "Amy-A更":     "#FFD14FFF",
+    "Amy-P更":     "#BFDCACFF",
+    "Amy-N更":     "#47CFFFFF",
+    "Amy-o假":     "#FF6565FF",
+    "Amy-AL":      "#F5B88FFF",
+    "Amy-TR":      "#FFEAAFFF",
+    "Amy-SL":      "#FFFF71FF",
+    "Amy-其他":    "#B4A7D6FF",
+    CAL_ACT:       "#E94917FF",
+}
 
 def cstr(v):
     if v is None: return ""
@@ -29,11 +49,28 @@ def to_date(v):
     if isinstance(v, datetime.date): return v
     return None
 
-def is_off_shift(s):
+def classify_my_shift(s):
     u = s.strip().upper()
-    if not u: return False
-    if u in ("R", "CL", "SL", "AL", "WB"): return True
-    return any(k in u for k in ("AL", "GH", "WB", "SL")) and not any(k in u for k in ("N/", "D/", "TR/", "VMV"))
+    if "N/+" in u or u in ("N/OT", "TR/N", "N"): return "我-N更", "myn"
+    if "D/+OT" in u: return "我-D更", "myd"
+    if "TR" in u: return "我-TR", "mytr"
+    if any(k in u for k in ("VMV", "ET", "AC", "D")) or u == "P-DAY": return "我-D更", "myd"
+    if "TYP" in u or "TYL" in u: return "我-TYP", "mytyp"
+    if u == "CL" or any(k in u for k in ("CL", "WB", "AL", "GH")): return "我-AL/CL/GH", "myoff"
+    if "SL" in u: return "我-SL", "mysl"
+    if u == "R": return "我-R假", "myr"
+    return "我-其他更", "myoth"
+
+def classify_amy_shift(s):
+    u = s.strip().upper()
+    if u == "SL": return "Amy-SL", "amysl"
+    if u == "TR": return "Amy-TR", "amytr"
+    if u == "AL" or u.startswith("AL/"): return "Amy-AL", "amyal"
+    if u == "A" or u.startswith("A/"): return "Amy-A更", "amya"
+    if u == "O" or u.startswith("O/") or "O" in u: return "Amy-o假", "amyo"
+    if u == "N" or u.startswith("N/") or "N" in u: return "Amy-N更", "amyn"
+    if u == "P" or u.startswith("P/") or "P" in u: return "Amy-P更", "amyp"
+    return "Amy-其他", "amyoth"
 
 def set_gh_output(k, v):
     p = os.environ.get("GITHUB_OUTPUT")
@@ -132,7 +169,7 @@ def make_ics(uid, date_str, title, notes):
 
 def build_apple_targets(payload):
     a0, a1 = datetime.date.fromisoformat(APPLE_START), datetime.date.fromisoformat(APPLE_END)
-    t = {CAL_WORK: {}, CAL_OFF: {}, CAL_AMY: {}, CAL_ACT: {}}
+    t = {k: {} for k in CAL_COLORS}
     for ds, r in sorted(payload["days"].items()):
         d = datetime.date.fromisoformat(ds)
         if not (a0 <= d <= a1) or not (r["s"] or r["a"] or r["e"]): continue
@@ -147,16 +184,29 @@ def build_apple_targets(payload):
         common = "\n".join(lines)
         ymd = ds.replace("-", "")
         if r["s"]:
-            cal_k, tag = (CAL_OFF, "off") if is_off_shift(r["s"]) else (CAL_WORK, "work")
+            cal_k, tag = classify_my_shift(r["s"])
             uid = f"excel-sync-{ymd}-{tag}@icloud"
             t[cal_k][uid] = {"uid": uid, "date": ds, "title": f"({r['s']})", "notes": f"{common}\n[EXCEL_SYNC:{ds}:{tag}]"}
         if r["a"]:
-            uid = f"excel-sync-{ymd}-amy@icloud"
-            t[CAL_AMY][uid] = {"uid": uid, "date": ds, "title": f"[Amy] {r['a']}", "notes": f"{common}\n[EXCEL_SYNC:{ds}:amy]"}
+            cal_k, tag = classify_amy_shift(r["a"])
+            uid = f"excel-sync-{ymd}-{tag}@icloud"
+            t[cal_k][uid] = {"uid": uid, "date": ds, "title": f"[Amy] {r['a']}", "notes": f"{common}\n[EXCEL_SYNC:{ds}:{tag}]"}
         if r["e"]:
             uid = f"excel-sync-{ymd}-act@icloud"
             t[CAL_ACT][uid] = {"uid": uid, "date": ds, "title": r["e"], "notes": f"{common}\n[EXCEL_SYNC:{ds}:act]"}
     return t
+
+def cal_display_name(c):
+    try: return c.get_display_name() or c.name or ""
+    except Exception: return c.name or ""
+
+def set_cal_color(cal, hex_color):
+    if not hex_color: return
+    try:
+        from caldav.elements import ical
+        cal.set_properties([ical.CalendarColor(hex_color)])
+    except Exception:
+        pass
 
 def sync_icloud_caldav(payload):
     if not ICLOUD_USER or not ICLOUD_PASS:
@@ -167,16 +217,23 @@ def sync_icloud_caldav(payload):
 
     client = caldav.DAVClient(url="https://caldav.icloud.com/", username=ICLOUD_USER, password=ICLOUD_PASS)
     principal = client.principal()
-    existing_cals = {c.name: c for c in principal.calendars() if c.name}
+    existing_cals = {}
+    for c in principal.calendars():
+        nm = cal_display_name(c)
+        if nm: existing_cals[nm] = c
+
     targets = build_apple_targets(payload)
     a0 = datetime.datetime.fromisoformat(APPLE_START)
     a1 = datetime.datetime.fromisoformat(APPLE_END) + datetime.timedelta(days=2)
 
     print(f"📅 [A1 iCloud CalDAV] 同步 ({APPLE_START} ~ {APPLE_END})")
-    for cal_name, want in targets.items():
+    for cal_name, hex_color in CAL_COLORS.items():
+        want = targets.get(cal_name, {})
         if cal_name not in existing_cals:
-            print(f"  ➕ 自動建立 iCloud 子日曆：{cal_name}")
+            if not want: continue
+            print(f"  ➕ 自動建立 iCloud 子日曆：{cal_name} ({hex_color[:7]})")
             cal = principal.make_calendar(name=cal_name)
+            set_cal_color(cal, hex_color)
         else:
             cal = existing_cals[cal_name]
 
