@@ -10,8 +10,8 @@ ICLOUD_USER    = os.environ.get("ICLOUD_USER", "").strip()
 ICLOUD_PASS    = os.environ.get("ICLOUD_PASS", "").strip()
 FORCE_SYNC     = os.environ.get("FORCE_SYNC", "0") == "1"
 
-START_DATE, END_DATE   = "2025-01-01", "2027-12-31"
-APPLE_START, APPLE_END = "2026-01-01", "2027-12-31"
+START_DATE, END_DATE   = "2016-01-11", "2030-12-31"
+APPLE_START, APPLE_END = "2026-01-11", "2030-12-31"
 CAL_ACT = "活動"
 STATE_FILE, DIST_DIR = "sync_state.json", "dist"
 
