@@ -177,8 +177,6 @@ def build_apple_targets(payload):
         if r["s"]: lines.append(f"更表: {r['s']}")
         if r["a"]: lines.append(f"Amy更表: {r['a']}")
         if r["e"]: lines.append(f"活動: {r['e']}")
-        lines.append(f"當日總消費: HKD {int(round(r['total'])):,}")
-        if r["k"]: lines.append(f"明細: {r['k']}")
         if r["l"]: lines.append(f"記錄: {r['l']}")
         if r["n2"]: lines.append(f"備註2: {r['n2']}")
         common = "\n".join(lines)
