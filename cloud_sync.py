@@ -16,23 +16,23 @@ CAL_ACT = "活動"
 STATE_FILE, DIST_DIR = "sync_state.json", "dist"
 
 CAL_COLORS = {
-    "我-N更":      "#00B0F0FF",
-    "我-D更":      "#BF9000FF",
-    "我-TR":       "#E5C100FF",
-    "我-AL/CL/GH": "#ED7D31FF",
-    "我-R假":      "#FF0000FF",
-    "我-SL":       "#FFFF00FF",
-    "我-TYP":      "#DB79DDFF",
-    "我-其他更":    "#808080FF",
-    "Amy-A更":     "#FFD14FFF",
-    "Amy-P更":     "#BFDCACFF",
-    "Amy-N更":     "#47CFFFFF",
-    "Amy-o假":     "#FF6565FF",
-    "Amy-AL":      "#F5B88FFF",
-    "Amy-TR":      "#FFEAAFFF",
-    "Amy-SL":      "#FFFF71FF",
-    "Amy-其他":    "#B4A7D6FF",
-    CAL_ACT:       "#E94917FF",
+    "我-N更":      "#0070C0FF",
+    "我-D更":      "#806000FF",
+    "我-TR":       "#B38F00FF",
+    "我-AL/CL/GH": "#C55A11FF",
+    "我-R假":      "#C00000FF",
+    "我-SL":       "#C9A700FF",
+    "我-TYP":      "#9B30A0FF",
+    "我-其他更":    "#595959FF",
+    "Amy-A更":     "#D48806FF",
+    "Amy-P更":     "#4E8A3BFF",
+    "Amy-N更":     "#0086B3FF",
+    "Amy-o假":     "#CC2929FF",
+    "Amy-AL":      "#C6692BFF",
+    "Amy-TR":      "#B8860BFF",
+    "Amy-SL":      "#9E9D24FF",
+    "Amy-其他":    "#674EA7FF",
+    CAL_ACT:       "#B8320AFF",
 }
 
 def cstr(v):
@@ -234,6 +234,7 @@ def sync_icloud_caldav(payload):
             set_cal_color(cal, hex_color)
         else:
             cal = existing_cals[cal_name]
+            set_cal_color(cal, hex_color)
 
         ex = {}
         try: evs = cal.search(start=a0, end=a1, event=True, expand=False)
