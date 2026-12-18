@@ -41,13 +41,14 @@ jobs:
           rclone copyto "onedrive:excel/最新.xlsm" /tmp/latest.xlsm
 
       - name: Install Google Sheets dependencies
-        run: pip install openpyxl gspread google-auth
+        run: pip install openpyxl gspread google-auth msoffcrypto-tool
 
       - name: Sync expenses to Google Sheets
         env:
           GSHEET_ID: ${{ secrets.GSHEET_ID }}
           GSHEET_SA_JSON: ${{ secrets.GSHEET_SA_JSON }}
           EXCEL_FILE: /tmp/latest.xlsm
+          EXCEL_PASSWORD: ${{ secrets.EXCEL_PASSWORD }}
           EXPENSE_SHEET_NAME: 費用詳細記錄
         run: python3 sync_expenses_to_gsheet.py
 
