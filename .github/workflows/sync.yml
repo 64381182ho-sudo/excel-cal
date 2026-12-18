@@ -40,6 +40,17 @@ jobs:
           printf '%s\n' "$RCLONE_CONF" > ~/.config/rclone/rclone.conf
           rclone copyto "onedrive:excel/最新.xlsm" /tmp/latest.xlsm
 
+      - name: Install Google Sheets dependencies
+        run: pip install openpyxl gspread google-auth
+
+      - name: Sync expenses to Google Sheets
+        env:
+          GSHEET_ID: ${{ secrets.GSHEET_ID }}
+          GSHEET_SA_JSON: ${{ secrets.GSHEET_SA_JSON }}
+          EXCEL_FILE: /tmp/latest.xlsm
+          EXPENSE_SHEET_NAME: 費用詳細記錄
+        run: python3 sync_expenses_to_gsheet.py
+
       - name: Run cloud sync
         id: run_sync
         env:
