@@ -9,15 +9,20 @@ from google.oauth2.service_account import Credentials
 
 EXCEL_FILE = os.environ.get("EXCEL_FILE", "最新.xlsm")
 EXCEL_PASSWORD = os.environ.get("EXCEL_PASSWORD", "")
-SHEET_NAME = os.environ.get("EXPENSE_SHEET_NAME", "費用詳細記錄")
 GSHEET_ID = os.environ["GSHEET_ID"]
 GSHEET_SA_JSON = os.environ["GSHEET_SA_JSON"].strip()
 
-# 1-based column indices: G=7, I=9, K=11, N=14, P=16, U=21
-SECTIONS = [
-    ("專屬自己", 7, 9),
-    ("人民幣", 11, 14),
-    ("外幣", 16, 21),
+# (Excel 工作表名稱, Google Sheet 分頁名稱, 起始欄 1-based, 結束欄 1-based)
+# A=1, C=3, E=5, G=7, I=9, K=11, N=14, P=16, U=21
+SYNC_TARGETS = [
+    ("費用詳細記錄", "家人", 1, 5),
+    ("費用詳細記錄", "專屬自己", 7, 9),
+    ("費用詳細記錄", "人民幣", 11, 14),
+    ("費用詳細記錄", "外幣", 16, 21),
+    ("欠條", "欠條", 1, 5),
+    ("日常消費", "食飯", 1, 3),
+    ("日常消費", "野飲", 5, 7),
+    ("日常消費", "零食", 9, 11),
 ]
 
 
@@ -80,10 +85,6 @@ def load_workbook_with_password(file_path: str, password: str):
 
 def main():
     wb = load_workbook_with_password(EXCEL_FILE, EXCEL_PASSWORD)
-    if SHEET_NAME not in wb.sheetnames:
-        raise ValueError(f"找不到工作表: {SHEET_NAME}，現有工作表: {wb.sheetnames}")
-
-    ws_excel = wb[SHEET_NAME]
 
     scopes = [
         "https://www.googleapis.com/auth/spreadsheets",
@@ -94,14 +95,19 @@ def main():
     client = gspread.authorize(creds)
     spreadsheet = client.open_by_key(GSHEET_ID)
 
-    for title, start_col, end_col in SECTIONS:
+    for excel_sheet, gsheet_title, start_col, end_col in SYNC_TARGETS:
+        if excel_sheet not in wb.sheetnames:
+            print(f"⚠ 找不到工作表: {excel_sheet}，跳過 [{gsheet_title}]")
+            continue
+
+        ws_excel = wb[excel_sheet]
         rows = extract_section_rows(ws_excel, start_col, end_col)
         cols_count = end_col - start_col + 1
-        ws_gsheet = get_or_create_worksheet(spreadsheet, title, len(rows), cols_count)
+        ws_gsheet = get_or_create_worksheet(spreadsheet, gsheet_title, len(rows), cols_count)
         ws_gsheet.clear()
         if rows:
             ws_gsheet.update(range_name="A1", values=rows)
-        print(f"已同步 [{title}]: {len(rows)} 列")
+        print(f"已同步 [{excel_sheet} -> {gsheet_title}]: {len(rows)} 列")
 
 
 if __name__ == "__main__":
