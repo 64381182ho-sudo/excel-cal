@@ -12,17 +12,18 @@ EXCEL_PASSWORD = os.environ.get("EXCEL_PASSWORD", "")
 GSHEET_ID = os.environ["GSHEET_ID"]
 GSHEET_SA_JSON = os.environ["GSHEET_SA_JSON"].strip()
 
-# (Excel 工作表名稱, Google Sheet 分頁名稱, 起始欄 1-based, 結束欄 1-based)
+# (Excel 工作表名稱, Google Sheet 分頁名稱, 欄號清單 1-based, 是否過濾某欄為空或0的列 [0-based 索引或 None])
 # A=1, C=3, E=5, G=7, I=9, K=11, N=14, P=16, U=21
 SYNC_TARGETS = [
-    ("費用詳細記錄", "家人", 1, 5),
-    ("費用詳細記錄", "專屬自己", 7, 9),
-    ("費用詳細記錄", "人民幣", 11, 14),
-    ("費用詳細記錄", "外幣", 16, 21),
-    ("欠條", "欠條", 1, 5),
-    ("日常消費", "食飯", 1, 3),
-    ("日常消費", "野飲", 5, 7),
-    ("日常消費", "零食", 9, 11),
+    ("費用詳細記錄", "家人", list(range(1, 6)), None),
+    ("費用詳細記錄", "專屬自己", list(range(7, 10)), None),
+    ("費用詳細記錄", "人民幣", list(range(11, 15)), None),
+    ("費用詳細記錄", "外幣", list(range(16, 22)), None),
+    ("欠條", "欠條", list(range(1, 6)), None),
+    ("日常消費", "食飯", list(range(1, 4)), None),
+    ("日常消費", "野飲", list(range(5, 8)), None),
+    ("日常消費", "零食", list(range(9, 12)), None),
+    ("每日表格", "麵包", [1, 3], 1),
 ]
 
 
@@ -38,18 +39,32 @@ def format_cell(value):
     return value
 
 
-def extract_section_rows(ws, start_col: int, end_col: int) -> list:
+def extract_section_rows(ws, cols: list, skip_zero_col=None) -> list:
+    min_c, max_c = min(cols), max(cols)
+    offsets = [c - min_c for c in cols]
     rows = []
-    for row in ws.iter_rows(
-        min_row=1,
-        max_row=ws.max_row,
-        min_col=start_col,
-        max_col=end_col,
-        values_only=True,
+
+    for row_idx, row in enumerate(
+        ws.iter_rows(
+            min_row=1,
+            max_row=ws.max_row,
+            min_col=min_c,
+            max_col=max_c,
+            values_only=True,
+        ),
+        start=1,
     ):
-        formatted = [format_cell(cell) for cell in row]
-        if any(cell != "" for cell in formatted):
-            rows.append(formatted)
+        formatted = [format_cell(row[o]) for o in offsets]
+        if not any(cell != "" for cell in formatted):
+            continue
+
+        # 過濾指定欄位為空或 0 的資料列（保留第 1 列標題）
+        if skip_zero_col is not None and row_idx > 1:
+            val = formatted[skip_zero_col]
+            if val in ("", 0, "0", 0.0):
+                continue
+
+        rows.append(formatted)
 
     while rows and all(cell == "" for cell in rows[-1]):
         rows.pop()
@@ -95,15 +110,14 @@ def main():
     client = gspread.authorize(creds)
     spreadsheet = client.open_by_key(GSHEET_ID)
 
-    for excel_sheet, gsheet_title, start_col, end_col in SYNC_TARGETS:
+    for excel_sheet, gsheet_title, cols, skip_zero_col in SYNC_TARGETS:
         if excel_sheet not in wb.sheetnames:
             print(f"⚠ 找不到工作表: {excel_sheet}，跳過 [{gsheet_title}]")
             continue
 
         ws_excel = wb[excel_sheet]
-        rows = extract_section_rows(ws_excel, start_col, end_col)
-        cols_count = end_col - start_col + 1
-        ws_gsheet = get_or_create_worksheet(spreadsheet, gsheet_title, len(rows), cols_count)
+        rows = extract_section_rows(ws_excel, cols, skip_zero_col=skip_zero_col)
+        ws_gsheet = get_or_create_worksheet(spreadsheet, gsheet_title, len(rows), len(cols))
         ws_gsheet.clear()
         if rows:
             ws_gsheet.update(range_name="A1", values=rows)
