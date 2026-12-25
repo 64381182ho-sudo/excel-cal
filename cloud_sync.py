@@ -32,7 +32,7 @@ CAL_COLORS = {
     "Amy-TR":      "#B8860BFF",
     "Amy-SL":      "#9E9D24FF",
     "Amy-其他":    "#674EA7FF",
-    CAL_ACT:       "#B8320AFF",
+    CAL_ACT:       "#FFFFFFFF",
 }
 
 def cstr(v):
